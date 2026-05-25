@@ -1,0 +1,25 @@
+# MATLAB temporary files
+*.asv
+*.m~
+
+# LaTeX auxiliary files
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Rendered preview images generated during QA
+paper/*_page*.png
+slides/*_page*.png
+
+# Large regenerated image exports
+results/scienceplots/*.tif
+
+# OS/editor noise
+.DS_Store
+Thumbs.db

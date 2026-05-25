@@ -1,0 +1,13 @@
+Quasi-1D nozzle CFD summary
+----------------------------------------
+Grid points: 121
+Iterations: 3108
+Final residual: 4.965579e-08
+Inlet total pressure: 101325.00 Pa
+Inlet total temperature: 300.00 K
+Outlet back pressure: 1625.82 Pa
+Max Mach (CFD): 3.1840
+Exit Mach (CFD): 3.1840
+Exit Mach (Exact): 3.3590
+Mass flow variation / mean: 4.971741e-02
+Reference inlet density: 1.1768 kg/m^3

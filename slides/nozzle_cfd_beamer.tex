@@ -1,0 +1,442 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usepackage[UTF8]{ctex}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{tikz}
+\usepackage{hyperref}
+\usetikzlibrary{positioning}
+
+\usetheme{Madrid}
+\usecolortheme{default}
+\definecolor{TJUBlue}{RGB}{0,72,132}
+\definecolor{TJUOrange}{RGB}{210,92,32}
+\definecolor{TJUGreen}{RGB}{0,135,105}
+\definecolor{SoftGray}{RGB}{245,247,250}
+
+\setbeamercolor{palette primary}{bg=TJUBlue,fg=white}
+\setbeamercolor{palette secondary}{bg=TJUBlue!85!black,fg=white}
+\setbeamercolor{palette tertiary}{bg=TJUOrange,fg=white}
+\setbeamercolor{frametitle}{bg=TJUBlue,fg=white}
+\setbeamercolor{title}{fg=TJUBlue}
+\setbeamercolor{block title}{bg=TJUBlue,fg=white}
+\setbeamercolor{block body}{bg=SoftGray,fg=black}
+\setbeamercolor{alerted text}{fg=TJUOrange}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{caption}[numbered]
+\setbeamertemplate{footline}[frame number]
+\setlength{\parskip}{0.2em}
+\graphicspath{{../results/scienceplots/}{../results/}{../paper/}}
+\sisetup{detect-all,group-digits=false}
+
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\Mach}{\mathrm{Ma}}
+
+\title[拟一维喷管 CFD 仿真]{拟一维收缩--扩张喷管流动的 CFD 仿真}
+\subtitle{有限体积求解、等熵解验证与Python后处理}
+\author{谢凌峰}
+\institute{天津大学机械工程学院}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[TJUBlue] (current page.north west) rectangle ([yshift=-1.35cm]current page.north east);
+    \fill[TJUOrange] ([yshift=-1.35cm]current page.north west) rectangle ([yshift=-1.43cm]current page.north east);
+  \end{tikzpicture}
+  \vspace{1.2cm}
+  \begin{center}
+    {\LARGE\bfseries 拟一维收缩--扩张喷管流动的 CFD 仿真}\\[0.6cm]
+    {\large 有限体积求解、等熵解验证与Python后处理}\\[1.2cm]
+    {\Large 谢凌峰}\\[0.35cm]
+    {\large 天津大学机械工程学院}\\[0.8cm]
+    {\large \today}
+  \end{center}
+\end{frame}
+
+\begin{frame}{汇报提纲}
+  \tableofcontents
+\end{frame}
+
+\section{研究背景}
+
+\begin{frame}{研究背景：为什么选择喷管流动}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.55\textwidth}
+    \begin{itemize}
+      \item 收缩--扩张喷管是可压缩流动和推进系统的典型部件。
+      \item 喉部附近会出现阻塞与跨声速过渡，是检验 CFD 程序稳定性的重要算例。
+      \item 拟一维模型保留面积变化诱导的加速机制，同时便于与解析解对比。
+    \end{itemize}
+    \column{0.40\textwidth}
+    \begin{block}{核心物理图像}
+      亚声速入口 $\rightarrow$ 喉部声速 $\rightarrow$ 扩张段超声速加速。
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{项目目标}
+  \begin{block}{总体目标}
+    建立一套可复现的拟一维喷管 CFD 仿真与后处理流程，输出满足科研汇报和论文初稿要求的结果图件。
+  \end{block}
+  \begin{itemize}
+    \item 使用 MATLAB 求解拟一维 Euler 方程。
+    \item 与等熵面积--马赫数解析解进行定量验证。
+    \item 使用Python后处理。
+    \item 形成论文稿件和项目汇报材料。
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{技术路线}
+  \centering
+  \begin{tikzpicture}[
+      node distance=0.75cm,
+      box/.style={rounded corners,draw=TJUBlue,thick,fill=SoftGray,align=center,minimum width=3.0cm,minimum height=0.8cm},
+      arrow/.style={->,thick,draw=TJUOrange}
+    ]
+    \node[box] (geo) {喷管几何\\$A(x)$};
+    \node[box,right=of geo] (eq) {拟一维\\Euler 方程};
+    \node[box,right=of eq] (solver) {有限体积\\Rusanov 通量};
+    \node[box,below=of solver] (data) {MATLAB 输出\\CSV 数据};
+    \node[box,left=of data] (plot) {使用Python\\后处理};
+    \node[box,left=of plot] (paper) {论文与汇报\\PDF 交付};
+    \draw[arrow] (geo) -- (eq);
+    \draw[arrow] (eq) -- (solver);
+    \draw[arrow] (solver) -- (data);
+    \draw[arrow] (data) -- (plot);
+    \draw[arrow] (plot) -- (paper);
+  \end{tikzpicture}
+\end{frame}
+
+\section{模型与方法}
+
+\begin{frame}{喷管几何与计算域}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+    \begin{equation*}
+      A(x)=1+2.2(x-1.5)^2,\qquad 0\le x\le3
+    \end{equation*}
+    \begin{itemize}
+      \item 喉部位置：$x=1.5$。
+      \item 喉部面积：$A^*=1$。
+      \item 入口和出口截面积相同：$A(0)=A(3)=5.95$。
+    \end{itemize}
+    \column{0.42\textwidth}
+    \begin{block}{计算设置}
+      基准网格：$N=121$\\
+      区间长度：$L=3$\\
+      网格间距：$\Delta x=0.025$
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{基本假设}
+  \begin{itemize}
+    \item 流动视为拟一维，横截面内流动变量均匀。
+    \item 气体为热完全气体，$\gamma=1.4$，$R=\SI{287}{J.kg^{-1}.K^{-1}}$。
+    \item 忽略黏性、热传导和体积力。
+    \item 使用无激波设计背压，使解析等熵解可作为验证基准。
+  \end{itemize}
+  \begin{alertblock}{意义}
+    该简化模型适合用于快速验证可压缩流求解器的守恒性、稳定性和跨声速捕捉能力。
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{控制方程：守恒型拟一维 Euler 方程}
+  \begin{equation*}
+    \frac{\partial \bm{U}}{\partial t}
+    +\frac{\partial \bm{F}}{\partial x}
+    =\bm{S}
+  \end{equation*}
+  \begin{align*}
+    \bm{U}&=
+    \begin{bmatrix}\rho A\\ \rho uA\\ \rho EA\end{bmatrix},&
+    \bm{F}&=
+    \begin{bmatrix}\rho uA\\ (\rho u^2+p)A\\ u(\rho E+p)A\end{bmatrix},&
+    \bm{S}&=
+    \begin{bmatrix}0\\ p\,\dd A/\dd x\\ 0\end{bmatrix}.
+  \end{align*}
+  \begin{equation*}
+    E=e+\frac{u^2}{2},\qquad p=(\gamma-1)\rho e
+  \end{equation*}
+\end{frame}
+
+\begin{frame}{面积源项的物理作用}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+    \begin{itemize}
+      \item 动量方程中出现 $p\,\dd A/\dd x$。
+      \item 收缩段：面积减小，亚声速流加速。
+      \item 扩张段：面积增大，超声速流继续加速。
+      \item 喉部满足阻塞条件，是流型变化的关键位置。
+    \end{itemize}
+    \column{0.36\textwidth}
+    \begin{block}{面积--速度关系}
+      \begin{equation*}
+        \frac{\dd A}{A}=(\Mach^2-1)\frac{\dd u}{u}
+      \end{equation*}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{等熵解析解}
+  \begin{equation*}
+    \frac{A}{A^*}
+    =\frac{1}{\Mach}
+    \left[
+    \frac{2}{\gamma+1}
+    \left(1+\frac{\gamma-1}{2}\Mach^2\right)
+    \right]^{\frac{\gamma+1}{2(\gamma-1)}}
+  \end{equation*}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+    \begin{equation*}
+      \frac{T}{T_0}=
+      \left(1+\frac{\gamma-1}{2}\Mach^2\right)^{-1}
+    \end{equation*}
+    \column{0.50\textwidth}
+    \begin{equation*}
+      \frac{p}{p_0}=
+      \left(1+\frac{\gamma-1}{2}\Mach^2\right)^{-\gamma/(\gamma-1)}
+    \end{equation*}
+  \end{columns}
+  \vspace{0.4em}
+  \begin{block}{验证思路}
+    上游取亚声速分支，下游取超声速分支，构造无激波设计状态。
+  \end{block}
+\end{frame}
+
+\begin{frame}{有限体积离散}
+  \begin{equation*}
+    \frac{\dd \bm{U}_i}{\dd t}
+    =-\frac{\hat{\bm{F}}_{i+1/2}-\hat{\bm{F}}_{i-1/2}}{\Delta x}
+    +\bm{S}_i
+  \end{equation*}
+  \begin{itemize}
+    \item 控制体平均量作为离散未知量。
+    \item 通量差保证守恒形式。
+    \item 面积变化源项在单元中心显式处理。
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Rusanov 数值通量}
+  \begin{equation*}
+    \hat{\bm{F}}_{i+1/2}
+    =\frac{1}{2}\left(\bm{F}_i+\bm{F}_{i+1}\right)
+    -\frac{1}{2}\lambda_{i+1/2}\left(\bm{U}_{i+1}-\bm{U}_{i}\right)
+  \end{equation*}
+  \begin{equation*}
+    \lambda_{i+1/2}
+    =\max\left(|u_i|+a_i,\ |u_{i+1}|+a_{i+1}\right)
+  \end{equation*}
+  \begin{itemize}
+    \item 格式简单、鲁棒性好，适合初版求解器验证。
+    \item 数值耗散较强，出口高马赫数预测会略低于解析解。
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{时间推进与收敛准则}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \begin{equation*}
+      \Delta t=
+      \mathrm{CFL}\frac{\Delta x}{\max_i(|u_i|+a_i)}
+    \end{equation*}
+    \begin{itemize}
+      \item 显式伪时间推进。
+      \item $\mathrm{CFL}=0.5$。
+    \end{itemize}
+    \column{0.48\textwidth}
+    \begin{block}{收敛判据}
+      密度守恒变量最大变化：
+      \begin{equation*}
+        R_\rho < 5.0\times10^{-8}
+      \end{equation*}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{边界条件}
+  \begin{itemize}
+    \item 入口：给定总压 $p_0=\SI{101325}{Pa}$ 和总温 $T_0=\SI{300}{K}$。
+    \item 入口马赫数由内点外推并结合等熵关系得到静态量。
+    \item 出口：设计背压 $p_b=\SI{1625.82}{Pa}$。
+    \item 若出口为超声速，守恒变量采用内点外推。
+  \end{itemize}
+  \begin{alertblock}{边界条件影响}
+    喷管跨声速问题对边界条件较敏感，背压设置决定是否出现激波或无激波膨胀。
+  \end{alertblock}
+\end{frame}
+
+\section{程序实现}
+
+\begin{frame}{程序结构}
+  \begin{table}
+    \centering
+    \small
+    \begin{tabular}{ll}
+      \toprule
+      文件 & 功能 \\
+      \midrule
+      \texttt{run\_quasi1d\_nozzle\_cfd.m} & 主程序与参数设置 \\
+      \texttt{quasi1d\_nozzle\_solver.m} & 有限体积求解器 \\
+      \texttt{quasi1d\_exact\_solution.m} & 等熵解析解 \\
+      \texttt{postprocess\_nozzle\_results.m} & MATLAB 基础后处理 \\
+      \texttt{plot\_nozzle\_science.py} & Python 科研绘图 \\
+      \texttt{run\_grid\_study.m} & 网格无关性分析 \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+\end{frame}
+
+\begin{frame}{计算参数}
+  \begin{table}
+    \centering
+    \begin{tabular}{lc}
+      \toprule
+      参数 & 数值 \\
+      \midrule
+      比热比 $\gamma$ & 1.4 \\
+      气体常数 $R$ & \SI{287}{J.kg^{-1}.K^{-1}} \\
+      入口总压 $p_0$ & \SI{101325}{Pa} \\
+      入口总温 $T_0$ & \SI{300}{K} \\
+      设计背压 $p_b$ & \SI{1625.82}{Pa} \\
+      基准网格数 $N$ & 121 \\
+      CFL 数 & 0.5 \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+\end{frame}
+
+\section{结果与分析}
+
+\begin{frame}{收敛结果}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+    \begin{block}{基准算例}
+      \begin{itemize}
+        \item 网格数：121。
+        \item 迭代步数：3108。
+        \item 最终残差：$4.9656\times10^{-8}$。
+        \item 出口马赫数：3.184。
+      \end{itemize}
+    \end{block}
+    \column{0.44\textwidth}
+    \begin{alertblock}{结果特征}
+      稳态结果呈现入口亚声速、喉部声速、出口超声速的典型喷管流动规律。
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{网格无关性分析}
+  \begin{table}
+    \centering
+    \small
+    \begin{tabular}{cccccc}
+      \toprule
+      $N$ & 迭代步 & $M_e$ & $\varepsilon_M$ & $\varepsilon_p$/kPa & $C_{\dot m}$ \\
+      \midrule
+      61  & 1658 & 3.026 & 0.1440 & 2.126 & 0.1001 \\
+      121 & 3108 & 3.184 & 0.0755 & 1.104 & 0.0497 \\
+      241 & 6045 & 3.269 & 0.0387 & 0.564 & 0.0248 \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \begin{itemize}
+    \item 网格加密后，马赫数误差和静压误差显著降低。
+    \item 质量流量变异系数随网格加密近似减半。
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{流动变量总览}
+  \centering
+  \includegraphics[height=0.78\textheight]{fig1_flow_variables.pdf}
+\end{frame}
+
+\begin{frame}{马赫数分布}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.58\textwidth}
+    \includegraphics[width=\textwidth]{fig3_compact_profile.pdf}
+    \column{0.37\textwidth}
+    \begin{itemize}
+      \item 入口马赫数约为 0.09。
+      \item 喉部附近跨越 $\Mach=1$。
+      \item 出口马赫数达到 3.184。
+      \item 与等熵解趋势一致，出口略低。
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{质量流量守恒性与误差分布}
+  \centering
+  \includegraphics[width=0.92\textwidth]{fig2_conservation_error.pdf}
+\end{frame}
+
+\begin{frame}{误差来源分析}
+  \begin{itemize}
+    \item Rusanov 通量具有较强数值耗散，会平滑跨声速区域梯度。
+    \item 面积源项与通量项未做严格 well-balanced 处理。
+    \item 边界条件采用外推近似，对出口高马赫数状态存在影响。
+    \item 当前为一阶空间格式，网格加密后误差明显下降。
+  \end{itemize}
+  \begin{alertblock}{改进方向}
+    可采用 MUSCL 重构、限制器、特征边界条件和源项平衡离散进一步提高精度。
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{科研图件后处理}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+    \begin{itemize}
+      \item 数据源：\texttt{nozzle\_solution.csv}。
+      \item 工具：Python、Matplotlib。
+      \item 输出：PDF、PNG、TIFF。
+      \item 分辨率：600 dpi。
+    \end{itemize}
+    \column{0.44\textwidth}
+    \begin{block}{图件规范}
+      Serif 字体、数学标注、内向刻度、四边刻度、色盲友好配色、统一线宽。
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\section{论文与交付}
+
+\begin{frame}{论文稿件产出}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+    \begin{itemize}
+      \item 已生成中文期刊论文式 \LaTeX{} 稿件。
+      \item PDF 为 A4、5 页。
+      \item 包含摘要、方法、验证、结果、结论和参考文献。
+    \end{itemize}
+    \column{0.40\textwidth}
+    \includegraphics[height=0.70\textheight]{nozzle_cfd_paper_final_page1.png}
+  \end{columns}
+\end{frame}
+
+\section{总结}
+
+\begin{frame}{主要结论}
+  \begin{enumerate}
+    \item 建立了拟一维喷管 Euler 方程有限体积求解程序。
+    \item 成功捕捉亚声速、声速和超声速加速过程。
+    \item 基准网格下残差收敛至 $4.97\times10^{-8}$，出口马赫数为 3.184。
+    \item 网格加密使马赫数误差由 0.144 降至 0.0387。
+    \item 后处理图件和论文稿件已形成可复现交付链路。
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}
+  \centering
+  \vspace{1.5cm}
+  {\Huge 谢谢！}\\[1.2cm]
+  {\Large 欢迎批评指正}\\[0.8cm]
+  {\large 谢凌峰}\\
+  {\large 天津大学机械工程学院}
+\end{frame}
+
+\end{document}

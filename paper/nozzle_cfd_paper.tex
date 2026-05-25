@@ -1,0 +1,281 @@
+\documentclass[UTF8,twocolumn,zihao=-4]{ctexart}
+
+\usepackage[a4paper,left=1.85cm,right=1.85cm,top=2.1cm,bottom=2.1cm,columnsep=0.72cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{authblk}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage[numbers,sort&compress]{natbib}
+
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=black}
+\graphicspath{{../results/scienceplots/}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\linespread{1.08}
+\captionsetup{font=small,labelfont=bf,labelsep=quad}
+\setlist{nosep,leftmargin=2em}
+\titleformat{\section}{\bfseries\zihao{4}}{\thesection}{0.5em}{}
+\titleformat{\subsection}{\bfseries\zihao{-4}}{\thesubsection}{0.5em}{}
+\sisetup{detect-all,group-digits=false}
+
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\Mach}{\mathrm{Ma}}
+
+\title{\bfseries\zihao{3} 拟一维收缩--扩张喷管流动的有限体积数值模拟与等熵解验证}
+\author[1]{谢凌峰}
+\affil[1]{天津大学机械工程学院，天津 300350}
+\date{}
+
+\begin{document}
+\twocolumn[
+\maketitle
+\begin{center}
+{\bfseries\zihao{4} Finite-volume simulation and isentropic verification of quasi-one-dimensional flow in a converging--diverging nozzle}
+\end{center}
+\vspace{0.4em}
+\begin{abstract}
+针对收缩--扩张喷管内部可压缩流动的一维主导特征，建立了含面积变化源项的拟一维 Euler 方程有限体积模型。数值通量采用局部 Lax--Friedrichs/Rusanov 格式，时间推进采用满足 CFL 条件的显式伪时间迭代；入口给定总压和总温，出口给定与设计等熵状态一致的背压。通过面积--马赫数关系构造等熵解析解，对马赫数、静压、静温、密度及质量流量守恒性进行定量验证。结果表明，在 121 个网格节点下计算残差收敛至 $4.97\times10^{-8}$，出口马赫数为 3.184，与等熵解 3.359 的趋势一致；马赫数、静压、静温和密度的 $L_2$ 误差分别为 0.0755、\SI{1.104}{kPa}、\SI{2.619}{K} 和 \SI{0.0234}{kg.m^{-3}}。网格加密研究显示，随着网格数由 61 增至 241，马赫数 $L_2$ 误差由 0.144 降至 0.0387，质量流量变异系数由 10.0\% 降至 2.48\%。本文结果验证了所建拟一维喷管求解程序对跨声速加速过程的捕捉能力，可为喷管内流 CFD 程序教学验证和快速工程分析提供参考。
+\end{abstract}
+
+\noindent{\bfseries 关键词：}拟一维流动；收缩--扩张喷管；Euler 方程；有限体积法；Rusanov 通量；等熵解
+
+\vspace{0.5em}
+\begin{center}
+\begin{minipage}{0.94\textwidth}
+\small
+\noindent{\bfseries Abstract:}
+A finite-volume model is developed for quasi-one-dimensional compressible flow in a converging--diverging nozzle by solving the Euler equations with an area-variation source term. A local Lax--Friedrichs/Rusanov flux is used with explicit pseudo-time marching under the CFL constraint. The inlet total pressure and total temperature are prescribed, whereas the outlet back pressure is set according to the design isentropic state. The numerical solution is verified against the analytical area--Mach relation in terms of Mach number, pressure, temperature, density, and mass-flow conservation. With 121 grid points, the residual decreases to $4.97\times10^{-8}$ and the computed exit Mach number reaches 3.184. Grid refinement from 61 to 241 points reduces the Mach-number $L_2$ error from 0.144 to 0.0387. The present solver captures the transonic acceleration in the nozzle and provides a reproducible benchmark for CFD education and rapid engineering analysis.
+
+\noindent{\bfseries Key words:} quasi-one-dimensional flow; converging--diverging nozzle; Euler equations; finite volume method; Rusanov flux; isentropic solution
+\end{minipage}
+\end{center}
+\vspace{1.0em}
+]
+
+\section{引言}
+
+收缩--扩张喷管是可压缩流动、推进系统和燃气动力装置中的基础构型。喷管内流动在喉部附近发生阻塞并由亚声速过渡到超声速，流动变量沿轴向呈现强烈非线性变化，因此常被用作验证可压缩 CFD 程序正确性和数值格式稳定性的标准算例之一\cite{anderson1995computational,anderson2003modern,hirsch2007numerical}。在喷管横向尺度变化缓慢且流动近似均匀的条件下，三维控制方程可化为带面积源项的拟一维 Euler 方程，既保留了面积变化诱导的加速机制，又显著降低了模型复杂度。
+
+喷管拟一维模型的优势在于其具有明确的等熵解析参照解，便于从物理一致性、数值误差和守恒性等角度综合评价计算结果。对于无激波、绝热且无黏流动，面积比与马赫数之间满足经典面积--马赫数关系\cite{liepmann1957elements}。该关系不仅给出了喉部声速条件，也可用于设计背压及出口状态预测。然而，在有限体积离散中，面积源项、边界条件和数值耗散处理会共同影响流动变量的空间分布，尤其在喉部跨声速区域和扩张段超声速区域表现明显。
+
+本文围绕拟一维收缩--扩张喷管开展数值模拟研究。首先给出守恒型控制方程和喷管几何；随后构造基于 Rusanov 通量的有限体积离散格式；最后通过等熵解对比、质量流量守恒性和网格加密分析评价求解器精度。全部计算和后处理脚本均可复现，图件按照中文期刊初稿规范输出为矢量 PDF 和高分辨率位图格式。
+
+\section{数学模型}
+
+\subsection{喷管几何与基本假设}
+
+本文采用经典收缩--扩张喷管面积分布
+\begin{equation}
+A(x)=1+2.2(x-1.5)^2,\qquad 0\le x\le 3 ,
+\label{eq:area}
+\end{equation}
+其中 $A$ 为无量纲截面积，喉部位于 $x=1.5$，且 $A^*=1$。气体视为热完全气体，取比热比 $\gamma=1.4$，气体常数 $R=\SI{287}{J.kg^{-1}.K^{-1}}$。入口总压和总温分别为 $p_0=\SI{101325}{Pa}$、$T_0=\SI{300}{K}$。
+
+\subsection{拟一维 Euler 方程}
+
+含面积变化的守恒型拟一维 Euler 方程可写为
+\begin{equation}
+\frac{\partial \bm{U}}{\partial t}
++\frac{\partial \bm{F}}{\partial x}
+=\bm{S},
+\label{eq:euler}
+\end{equation}
+其中
+\begin{align}
+\bm{U}&=
+\begin{bmatrix}
+\rho A\\
+\rho uA\\
+\rho EA
+\end{bmatrix},&
+\bm{F}&=
+\begin{bmatrix}
+\rho uA\\
+(\rho u^2+p)A\\
+u(\rho E+p)A
+\end{bmatrix}, \nonumber\\
+\bm{S}&=
+\begin{bmatrix}
+0\\
+p\,\dd A/\dd x\\
+0
+\end{bmatrix}.
+\label{eq:ufs}
+\end{align}
+总能量为
+\begin{equation}
+E=e+\frac{u^2}{2},\qquad
+p=(\gamma-1)\rho e.
+\end{equation}
+
+对于无黏、绝热且无激波的等熵流动，面积比与马赫数满足
+\begin{equation}
+\frac{A}{A^*}
+=\frac{1}{\Mach}
+\left[
+\frac{2}{\gamma+1}
+\left(1+\frac{\gamma-1}{2}\Mach^2\right)
+\right]^{\frac{\gamma+1}{2(\gamma-1)}}.
+\label{eq:area_mach}
+\end{equation}
+由式\eqref{eq:area_mach}可分别在喉部上游和下游求取亚声速分支及超声速分支。静态参数由等熵关系给出：
+\begin{equation}
+\frac{T}{T_0}=\left(1+\frac{\gamma-1}{2}\Mach^2\right)^{-1},
+\end{equation}
+\begin{equation}
+\frac{p}{p_0}=\left(1+\frac{\gamma-1}{2}\Mach^2\right)^{-\gamma/(\gamma-1)}.
+\end{equation}
+
+\section{数值方法}
+
+\subsection{有限体积离散}
+
+将计算域划分为 $N$ 个均匀控制体，对式\eqref{eq:euler}进行半离散可得
+\begin{equation}
+\frac{\dd \bm{U}_i}{\dd t}
+=-\frac{\hat{\bm{F}}_{i+1/2}-\hat{\bm{F}}_{i-1/2}}{\Delta x}
++\bm{S}_i .
+\label{eq:fvm}
+\end{equation}
+界面数值通量采用 Rusanov 格式：
+\begin{equation}
+\hat{\bm{F}}_{i+1/2}
+=\frac{1}{2}\left(\bm{F}_{i}+\bm{F}_{i+1}\right)
+-\frac{1}{2}\lambda_{i+1/2}\left(\bm{U}_{i+1}-\bm{U}_{i}\right),
+\label{eq:rusanov}
+\end{equation}
+其中
+\begin{align}
+\lambda_{i+1/2}
+&=\max\left(|u_i|+a_i,\ |u_{i+1}|+a_{i+1}\right),\\
+a&=\sqrt{\gamma RT}.
+\end{align}
+显式时间步长由 CFL 条件确定：
+\begin{equation}
+\Delta t=\mathrm{CFL}\frac{\Delta x}{\max_i(|u_i|+a_i)},
+\label{eq:cfl}
+\end{equation}
+本文取 $\mathrm{CFL}=0.5$，收敛判据为密度守恒变量最大变化量低于 $5.0\times10^{-8}$。
+
+\subsection{边界条件与验证指标}
+
+入口给定总压 $p_0$ 和总温 $T_0$，并由相邻内点马赫数外推确定入口静态量；出口在亚声速条件下给定背压，在超声速条件下采用外推。为获得无激波设计状态，出口背压由等熵解析解出口压力确定，为 \SI{1625.82}{Pa}。
+
+误差指标采用离散 $L_2$ 范数：
+\begin{equation}
+\varepsilon_\phi=
+\left[
+\frac{1}{N}
+\sum_{i=1}^{N}
+(\phi_i-\phi_{i,\mathrm{iso}})^2
+\right]^{1/2},
+\label{eq:l2}
+\end{equation}
+其中 $\phi$ 可取马赫数、静压、静温或密度。质量流量守恒性采用变异系数
+\begin{equation}
+C_{\dot m}=\frac{\sigma(\rho uA)}{\overline{\rho uA}}
+\label{eq:cv}
+\end{equation}
+衡量。
+
+\section{结果与讨论}
+
+\subsection{网格无关性分析}
+
+表\ref{tab:grid}给出了 $N=61$、121 和 241 三组网格下的收敛与误差结果。随着网格加密，出口马赫数逐步接近等熵解，马赫数 $L_2$ 误差由 0.144 降至 0.0387，静压误差由 \SI{2.126}{kPa} 降至 \SI{0.564}{kPa}，质量流量变异系数由 10.0\% 降至 2.48\%。该趋势表明，当前有限体积程序具有明确的网格收敛行为；后续结果采用 $N=121$ 作为兼顾计算代价与分辨率的基准网格。
+
+\begin{table}[t]
+\centering
+\caption{网格无关性分析}
+\label{tab:grid}
+\small
+\begin{tabular}{cccccc}
+\toprule
+$N$ & 迭代步 & $M_e$ & $\varepsilon_M$ & $\varepsilon_p$/kPa & $C_{\dot m}$ \\
+\midrule
+61  & 1658 & 3.026 & 0.1440 & 2.126 & 0.1001 \\
+121 & 3108 & 3.184 & 0.0755 & 1.104 & 0.0497 \\
+241 & 6045 & 3.269 & 0.0387 & 0.564 & 0.0248 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{流动变量分布}
+
+图\ref{fig:flow}给出了基准网格下 CFD 结果与等熵解析解的对比。入口段马赫数约为 0.09，随后在收缩段逐渐增加，并在喉部附近跨越声速；进入扩张段后，喷管面积增大使超声速流继续加速，出口马赫数达到 3.184。与此同时，静压由约 \SI{101}{kPa} 降至 \SI{1.79}{kPa}，静温由约 \SI{300}{K} 降至 \SI{95.2}{K}，密度也随膨胀过程显著降低。
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{fig1_flow_variables.pdf}
+\caption{拟一维喷管流动变量分布及等熵解对比}
+\label{fig:flow}
+\end{figure*}
+
+整体上，数值曲线与等熵解保持一致的空间变化趋势。差异主要来源于 Rusanov 通量的数值耗散、边界外推误差以及面积源项与通量项的离散平衡误差。由于本文采用一阶格式，扩张段高马赫数区域的马赫数预测略低于解析解，但静压和静温仍能较好保持物理一致性。
+
+\subsection{守恒性与误差分布}
+
+图\ref{fig:error}展示了质量流量归一化分布及相对于等熵解的误差。对于理想稳态拟一维流动，$\rho uA$ 应沿程保持常数。基准网格下质量流量的变异系数为 0.0497，说明求解结果已进入稳定状态，但一阶通量格式和边界处理仍引入了可观察的守恒误差。随着网格加密，表\ref{tab:grid}中的 $C_{\dot m}$ 近似减半，进一步说明该误差主要受空间离散分辨率控制。
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{fig2_conservation_error.pdf}
+\caption{质量流量守恒性和相对于等熵解的误差分布}
+\label{fig:error}
+\end{figure*}
+
+误差分布显示，马赫数误差沿扩张段逐渐增大，而静压误差在跨声速附近更为明显。这是因为喉部附近面积变化与波速特征共同作用，局部梯度较大，一阶数值格式对该区域的分辨能力有限。若进一步提高精度，可采用 MUSCL 重构、限制器和适当的源项平衡处理。
+
+\subsection{归一化流动剖面}
+
+图\ref{fig:compact}给出了马赫数及归一化热力学变量的紧凑展示。随着气体在喷管中持续膨胀，$p/p_{\mathrm{in}}$、$T/T_{\mathrm{in}}$ 和 $\rho/\rho_{\mathrm{in}}$ 单调下降，而马赫数单调上升。该图从整体上反映了喷管将热力学势能转化为流体动能的过程，与可压缩喷管流理论一致。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig3_compact_profile.pdf}
+\caption{喷管轴向马赫数与归一化热力学变量}
+\label{fig:compact}
+\end{figure}
+
+\section{结论}
+
+本文建立了拟一维收缩--扩张喷管 Euler 方程有限体积求解程序，并通过等熵解析解进行验证，主要结论如下：
+\begin{enumerate}
+\item 所建模型能够捕捉喷管内由亚声速经喉部声速到扩张段超声速的典型加速过程，静压、静温和密度沿程下降趋势符合可压缩流动理论。
+\item 在 121 个网格节点下，计算残差收敛至 $4.97\times10^{-8}$，出口马赫数为 3.184；马赫数、静压、静温和密度误差均处于可接受范围。
+\item 网格加密研究表明，马赫数和静压误差随网格加密显著降低，质量流量变异系数由 $N=61$ 时的 0.1001 降至 $N=241$ 时的 0.0248。
+\item 当前一阶 Rusanov 格式稳定性良好、实现简洁，适合教学验证和快速工程估算；若面向更高精度预测，可进一步引入高阶重构、特征边界条件和源项平衡离散。
+\end{enumerate}
+
+\section*{数据与程序可获得性}
+
+本文计算数据、MATLAB 求解程序和 Python 科研绘图脚本均位于同一工程目录中。主要数据文件为 \texttt{results/nozzle\_solution.csv} 和 \texttt{results/grid\_study.csv}，图件由 \texttt{plot\_nozzle\_science.py} 使用 \texttt{scienceplots} 生成。
+
+\section*{作者简介}
+
+谢凌峰，天津大学机械工程学院，研究方向为计算流体力学与可压缩内流数值模拟。
+
+\begin{thebibliography}{9}
+\bibitem{anderson1995computational}
+Anderson J D. \emph{Computational Fluid Dynamics: The Basics with Applications}. New York: McGraw-Hill, 1995.
+
+\bibitem{anderson2003modern}
+Anderson J D. \emph{Modern Compressible Flow: With Historical Perspective}. 3rd ed. New York: McGraw-Hill, 2003.
+
+\bibitem{hirsch2007numerical}
+Hirsch C. \emph{Numerical Computation of Internal and External Flows}. 2nd ed. Oxford: Butterworth-Heinemann, 2007.
+
+\bibitem{toro2009riemann}
+Toro E F. \emph{Riemann Solvers and Numerical Methods for Fluid Dynamics}. 3rd ed. Berlin: Springer, 2009.
+
+\bibitem{liepmann1957elements}
+Liepmann H W, Roshko A. \emph{Elements of Gasdynamics}. New York: John Wiley \& Sons, 1957.
+\end{thebibliography}
+
+\end{document}
