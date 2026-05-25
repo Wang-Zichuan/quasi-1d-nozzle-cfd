@@ -27,13 +27,13 @@ run_quasi1d_nozzle_cfd
 也可以在命令行中运行：
 
 ```powershell
-matlab -batch "run('D:/DeskTopProjects/xielinf/run_quasi1d_nozzle_cfd.m')"
+matlab -batch "run('run_quasi1d_nozzle_cfd.m')"
 ```
 
 运行网格无关性分析：
 
 ```powershell
-matlab -batch "run('D:/DeskTopProjects/xielinf/run_grid_study.m')"
+matlab -batch "run('run_grid_study.m')"
 ```
 
 ## 物理模型
